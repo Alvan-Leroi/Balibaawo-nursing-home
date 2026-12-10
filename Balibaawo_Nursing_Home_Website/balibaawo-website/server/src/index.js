@@ -1,0 +1,10 @@
+import {createApp} from './app.js';
+import {prepareDb,closeDb} from './db.js';
+const enabled=process.env.ENABLE_ENQUIRIES==='true';
+const origins=(process.env.ALLOWED_ORIGINS||'http://localhost:5173').split(',').map(s=>s.trim()).filter(Boolean);
+const retentionDays=Number(process.env.RETENTION_DAYS),trustProxy=Number(process.env.TRUST_PROXY_HOPS||0),port=Number(process.env.PORT||4000);
+if(enabled&&(!Number.isInteger(retentionDays)||retentionDays<1||retentionDays>365||!origins.length||process.env.NODE_ENV==='production'&&origins.some(s=>!/^https:\/\/[^/]+$/.test(s))))throw new Error('Approved retention and allowed origins required.');
+if(!Number.isInteger(trustProxy)||trustProxy<0||trustProxy>5)throw new Error('Invalid proxy configuration.');
+let collection;if(enabled)collection=await prepareDb();
+const server=createApp({collection,enabled,retentionDays,origins,trustProxy}).listen(port,()=>console.log(`Enquiry API listening on ${port}; collection ${enabled?'enabled':'disabled'}`));
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close(async()=>{await closeDb();process.exit(0)}));
